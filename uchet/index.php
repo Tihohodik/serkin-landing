@@ -135,6 +135,8 @@ if (isset($_GET['action'])) {
 
   if (empty($_SESSION['user'])){ http_response_code(401); echo json_encode(['ok'=>false,'err'=>'auth']); exit; }
   $me=$_SESSION['user'];
+  // партнёр видит только склад (stock.php), к учёту доступа нет
+  if (($me['role']??'')==='partner'){ http_response_code(403); echo json_encode(['ok'=>false,'err'=>'forbidden']); exit; }
 
   if ($a==='load'){ echo json_encode(['ok'=>true,'data'=>(read_json($DATA_FILE)?:['cars'=>[],'expenses'=>[]])]); exit; }
   if ($a==='save'){
@@ -304,7 +306,7 @@ if (isset($_GET['action'])) {
 
   if ($a==='users_list'){ echo json_encode(['ok'=>true,'users'=>array_map(fn($u)=>['login'=>$u['login'],'name'=>$u['name'],'role'=>$u['role'],'pending'=>empty($u['hash']),'invite'=>($u['invite']??null)],$users)]); exit; }
   if ($a==='user_add'){
-    $login=trim((string)($in['login']??'')); $name=trim((string)($in['name']??'')); $role=(($in['role']??'user')==='admin')?'admin':'user';
+    $login=trim((string)($in['login']??'')); $name=trim((string)($in['name']??'')); $role=in_array(($in['role']??'user'),['admin','partner'],true)?$in['role']:'user';
     if($login===''){ echo json_encode(['ok'=>false,'err'=>'invalid']); exit; }
     if($idx_by_login($login)>=0){ echo json_encode(['ok'=>false,'err'=>'exists']); exit; }
     $t=tok();
@@ -337,6 +339,7 @@ $invite = $_GET['invite'] ?? '';
 $state = $invite!=='' ? 'activate' : (count($users)===0 ? 'setup' : (empty($_SESSION['user']) ? 'login' : 'app'));
 $isAdmin = !empty($_SESSION['user']) && $_SESSION['user']['role']==='admin';
 $meName = $_SESSION['user']['name'] ?? '';
+if ($state==='app' && ($_SESSION['user']['role']??'')==='partner'){ header('Location: stock.php'); exit; }
 ?><!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -400,25 +403,25 @@ input:focus,select:focus{outline:2px solid color-mix(in srgb,var(--accent) 40%,t
     <button class="btn" style="width:100%" onclick="doSetup()">Создать администратора</button>
   <?php elseif ($state==='activate'): ?>
     <p id="actHi">Установка пароля…</p>
-    <input id="pw" type="password" placeholder="Придумайте пароль" autocomplete="new-password">
-    <input id="pw2" type="password" placeholder="Повторите пароль" autocomplete="new-password">
+    <input id="pw" type="password" placeholder="Придумайте пароль / New password" autocomplete="new-password">
+    <input id="pw2" type="password" placeholder="Повторите пароль / Repeat password" autocomplete="new-password">
     <div class="err" id="err"></div>
-    <button class="btn" style="width:100%" onclick="doActivate()">Сохранить пароль и войти</button>
+    <button class="btn" style="width:100%" onclick="doActivate()">Сохранить и войти / Save &amp; sign in</button>
     <script>const INVITE=<?=json_encode($invite)?>;</script>
   <?php else: ?>
-    <p>Вход в учёт расходов.</p>
-    <input id="login" placeholder="Логин" autocomplete="username">
-    <input id="pw" type="password" placeholder="Пароль" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <p>Вход / Sign in</p>
+    <input id="login" placeholder="Логин / Login" autocomplete="username">
+    <input id="pw" type="password" placeholder="Пароль / Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
     <div class="err" id="err"></div>
-    <button class="btn" style="width:100%" onclick="doLogin()">Войти</button>
+    <button class="btn" style="width:100%" onclick="doLogin()">Войти / Sign in</button>
   <?php endif; ?>
 </div></div>
 <script>
 async function api(a,b){const r=await fetch('?action='+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});return r.json();}
 async function doSetup(){const l=login.value.trim(),n=name.value.trim(),p=pw.value,p2=pw2.value;err.textContent='';if(!l){err.textContent='Введите логин';return;}if(p.length<6){err.textContent='Пароль минимум 6 символов';return;}if(p!==p2){err.textContent='Пароли не совпадают';return;}const r=await api('setup',{login:l,name:n,password:p});if(r.ok)location.href=location.pathname;else err.textContent='Ошибка: '+(r.err||'');}
-async function doLogin(){err.textContent='';const r=await api('login',{login:login.value.trim(),password:pw.value});if(r.ok)location.reload();else err.textContent=r.err==='pending'?'Аккаунт не активирован — откройте ссылку-приглашение':'Неверный логин или пароль';}
+async function doLogin(){err.textContent='';const r=await api('login',{login:login.value.trim(),password:pw.value});if(r.ok)location.reload();else err.textContent=r.err==='pending'?'Аккаунт не активирован — откройте ссылку-приглашение / Open your invite link first':'Неверный логин или пароль / Wrong login or password';}
 async function doActivate(){err.textContent='';const p=pw.value,p2=pw2.value;if(p.length<6){err.textContent='Пароль минимум 6 символов';return;}if(p!==p2){err.textContent='Пароли не совпадают';return;}const r=await api('activate',{token:INVITE,password:p});if(r.ok)location.href=location.pathname;else err.textContent=r.err==='badtoken'?'Ссылка недействительна или уже использована':'Ошибка';}
-<?php if($state==='activate'): ?>(async()=>{const r=await api('invite_info',{token:INVITE});const hi=document.getElementById('actHi');if(r.ok)hi.textContent='Здравствуйте, '+r.name+'! Придумайте пароль для входа (мин. 6 символов).';else{hi.textContent='Ссылка недействительна или уже использована.';document.getElementById('pw').disabled=true;document.getElementById('pw2').disabled=true;}})();<?php endif; ?>
+<?php if($state==='activate'): ?>(async()=>{const r=await api('invite_info',{token:INVITE});const hi=document.getElementById('actHi');if(r.ok)hi.textContent='Здравствуйте, '+r.name+'! Придумайте пароль (мин. 6 символов). / Hello, '+r.name+'! Set your password (min. 6 characters).';else{hi.textContent='Ссылка недействительна или уже использована. / Link is invalid or already used.';document.getElementById('pw').disabled=true;document.getElementById('pw2').disabled=true;}})();<?php endif; ?>
 </script>
 <?php else: ?>
 <div class="wrap">
@@ -468,7 +471,7 @@ async function doActivate(){err.textContent='';const p=pw.value,p2=pw2.value;if(
   <div class="tabs">
     <button class="tab active" data-t="cars" onclick="tab('cars')">🚗 Машины</button>
     <button class="tab" data-t="exp" onclick="tab('exp')">📋 Общие расходы</button>
-    <?php if($isAdmin): ?><button class="tab" data-t="users" onclick="tab('users')">👤 Пользователи</button><button class="tab" data-t="settings" onclick="tab('settings')">⚙️ Настройки</button><?php endif; ?>
+    <?php if($isAdmin): ?><button class="tab" data-t="users" onclick="tab('users')">👤 Пользователи</button><button class="tab" data-t="settings" onclick="tab('settings')">⚙️ Настройки</button><button class="tab" onclick="location.href='stock.php'">📦 Склад партнёров</button><?php endif; ?>
   </div>
 
   <div id="costModal" style="position:fixed;inset:0;background:rgba(30,20,12,.5);z-index:50;display:none;place-items:center;padding:16px">
@@ -529,7 +532,7 @@ async function doActivate(){err.textContent='';const p=pw.value,p2=pw2.value;if(
     <div class="card"><div class="frm" style="grid-template-columns:repeat(3,1fr) auto">
       <div><label>Логин</label><input id="u_login" placeholder="ivan"></div>
       <div><label>Имя</label><input id="u_name" placeholder="Иван"></div>
-      <div><label>Роль</label><select id="u_role"><option value="user">Пользователь</option><option value="admin">Администратор</option></select></div>
+      <div><label>Роль</label><select id="u_role"><option value="user">Пользователь</option><option value="partner">Партнёр (только склад)</option><option value="admin">Администратор</option></select></div>
       <div><button class="btn" onclick="addUser()">Создать</button></div>
     </div>
     <div class="err" id="u_err" style="margin-top:8px"></div>
@@ -629,7 +632,7 @@ function delExp(id){if(!confirm('Удалить расход?'))return;DATA.expe
 function tab(t){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.t===t));document.getElementById('pane-cars').classList.toggle('hide',t!=='cars');document.getElementById('pane-exp').classList.toggle('hide',t!=='exp');const pu=document.getElementById('pane-users');if(pu)pu.classList.toggle('hide',t!=='users');const ps=document.getElementById('pane-settings');if(ps)ps.classList.toggle('hide',t!=='settings');if(t==='users')loadUsers();if(t==='settings'){renderCats();vkStatus();}}
 function showInvite(login,token){const box=document.getElementById('invbox');box.classList.remove('hide');const url=INVBASE+'?invite='+token;box.innerHTML='Ссылка для установки пароля для <b>'+esc(login)+'</b> (отправьте её пользователю):<code id="invurl">'+esc(url)+'</code><button class="btn btn-sm" onclick="copyInv()">Скопировать ссылку</button>';}
 function copyInv(){const t=document.getElementById('invurl').textContent;navigator.clipboard.writeText(t).then(()=>{},()=>{});const b=event.target;b.textContent='Скопировано ✓';setTimeout(()=>b.textContent='Скопировать ссылку',1500);}
-async function loadUsers(){const r=await api('users_list');if(!r.ok)return;const b=document.getElementById('users-body');b.innerHTML='';r.users.forEach(u=>{const tr=document.createElement('tr');const status=u.pending?'<span class="badge pend">ожидает пароль</span>':'<span class="badge user">активен</span>';const acts=(u.pending&&u.invite?`<button class="btn-ghost btn-sm" onclick="showInvite('${esc(u.login)}','${esc(u.invite)}')">Ссылка</button> `:`<button class="btn-ghost btn-sm" onclick="resetUser('${esc(u.login)}')">Сбросить пароль</button> `)+`<button class="del" onclick="delUser('${esc(u.login)}')">✕</button>`;tr.innerHTML=`<td>${esc(u.name)}</td><td>${esc(u.login)}</td><td><span class="badge ${u.role}">${u.role==='admin'?'Админ':'Пользователь'}</span></td><td>${status}</td><td>${acts}</td>`;b.appendChild(tr);});}
+async function loadUsers(){const r=await api('users_list');if(!r.ok)return;const b=document.getElementById('users-body');b.innerHTML='';r.users.forEach(u=>{const tr=document.createElement('tr');const status=u.pending?'<span class="badge pend">ожидает пароль</span>':'<span class="badge user">активен</span>';const acts=(u.pending&&u.invite?`<button class="btn-ghost btn-sm" onclick="showInvite('${esc(u.login)}','${esc(u.invite)}')">Ссылка</button> `:`<button class="btn-ghost btn-sm" onclick="resetUser('${esc(u.login)}')">Сбросить пароль</button> `)+`<button class="del" onclick="delUser('${esc(u.login)}')">✕</button>`;tr.innerHTML=`<td>${esc(u.name)}</td><td>${esc(u.login)}</td><td><span class="badge ${u.role==='admin'?'admin':'user'}">${u.role==='admin'?'Админ':(u.role==='partner'?'Партнёр':'Пользователь')}</span></td><td>${status}</td><td>${acts}</td>`;b.appendChild(tr);});}
 async function addUser(){const g=id=>document.getElementById(id);const err=document.getElementById('u_err');err.textContent='';const login=g('u_login').value.trim(),name=g('u_name').value.trim(),role=g('u_role').value;if(!login){err.textContent='Введите логин';return;}const r=await api('user_add',{login,name,role});if(r.ok){['u_login','u_name'].forEach(i=>g(i).value='');loadUsers();showInvite(login,r.invite);}else{err.textContent={exists:'Такой логин уже есть',invalid:'Проверьте логин',write:'Ошибка записи'}[r.err]||'Ошибка';}}
 async function resetUser(login){if(!confirm('Сбросить пароль пользователя '+login+'? Он задаст новый по ссылке.'))return;const r=await api('user_reset',{login});if(r.ok){loadUsers();showInvite(login,r.invite);}else alert({self:'Свой пароль сбросьте через SSH (reset.php)'}[r.err]||'Ошибка');}
 async function delUser(login){if(!confirm('Удалить пользователя '+login+'?'))return;const r=await api('user_del',{login});if(r.ok)loadUsers();else alert({self:'Нельзя удалить самого себя',lastadmin:'Нельзя удалить последнего админа'}[r.err]||'Ошибка');}
