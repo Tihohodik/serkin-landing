@@ -434,7 +434,7 @@ label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
     <div class="row">
       <select id="lang" style="width:auto" onchange="setLang(this.value)"><option value="en">EN</option><option value="ru">RU</option><option value="zh">中文</option><option value="mn">MN</option></select>
       <?php if($isAdmin): ?><a class="btn-ghost btn-sm" style="text-decoration:none;border-radius:10px;padding:6px 12px" href="./">← Учёт</a><?php endif; ?>
-      <a class="btn-ghost btn-sm" style="text-decoration:none;border-radius:10px;padding:6px 12px" id="guideLink" href="guide.html" target="_blank" rel="noopener">? Guide</a>
+      <a class="btn-ghost btn-sm" style="text-decoration:none;border-radius:10px;padding:6px 12px" id="guideLink" href="guide.php" target="_blank" rel="noopener">? Guide</a>
       <span class="muted small"><?=htmlspecialchars($meName)?></span>
       <button class="btn-ghost btn-sm" onclick="logout()" data-i="logout">Sign out</button>
     </div>
@@ -569,7 +569,7 @@ const T={
 let L=(()=>{try{const s=localStorage.getItem('stk_lang');if(s)return s;}catch(e){}const n=(navigator.language||'en').slice(0,2);return T[n]?n:'en';})();
 const t=k=>(T[L]&&T[L][k])||T.en[k]||k;
 function setLang(l){L=l;try{localStorage.setItem('stk_lang',l);}catch(e){}applyLang();render();}
-function applyLang(){document.getElementById('lang').value=L;const gl=document.getElementById('guideLink');if(gl)gl.href='guide.html#'+(['ru','mn'].includes(L)?L:'en');document.querySelectorAll('[data-i]').forEach(e=>{e.textContent=t(e.dataset.i);});document.querySelectorAll('[data-ph]').forEach(e=>{e.placeholder=t(e.dataset.ph);});}
+function applyLang(){document.getElementById('lang').value=L;const gl=document.getElementById('guideLink');if(gl)gl.href='guide.php#'+(['ru','mn'].includes(L)?L:'en');document.querySelectorAll('[data-i]').forEach(e=>{e.textContent=t(e.dataset.i);});document.querySelectorAll('[data-ph]').forEach(e=>{e.placeholder=t(e.dataset.ph);});}
 const esc=s=>String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const fmt=n=>(+n?(+n).toLocaleString('ru-RU'):'—');
 async function api(a,b){const r=await fetch('?action='+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});if(r.status===401){location.href='./';return{ok:false};}return r.json();}
